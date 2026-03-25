@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>10x10 Coin Flip Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --heads-color: #93c5fd; /* light blue-300 */
+            --tails-color: #b91c1c; /* dark red-700 */
+        }
+
+        .coin-grid {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 8px;
+            max-width: 500px;
+            margin: 0 auto;
+        }
+
+        .coin-container {
+            perspective: 1000px;
+            aspect-ratio: 1 / 1;
+        }
+
+        .coin {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            cursor: default;
+            /* Default transition for state changes */
+            transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* The active flipping animation */
+        @keyframes flip-to-tails {
+            0% { transform: rotateY(0deg) scale(1); }
+            50% { transform: rotateY(180deg) scale(1.2); }
+            100% { transform: rotateY(180deg) scale(1); }
+        }
+
+        @keyframes flip-to-heads {
+            0% { transform: rotateY(0deg) scale(1); }
+            50% { transform: rotateY(180deg) scale(1.2); }
+            100% { transform: rotateY(360deg) scale(1); }
+        }
+
+        .anim-flip-tails {
+            animation: flip-to-tails 0.6s ease-out forwards;
+        }
+
+        .anim-flip-heads {
+            animation: flip-to-heads 0.6s ease-out forwards;
+        }
+
+        /* Persistent state for tails */
+        .is-tails {
+            transform: rotateY(180deg);
+        }
+
+        .coin-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 0.75rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            border: 2px solid rgba(0,0,0,0.05);
+        }
+
+        .face-heads {
+            background-color: var(--heads-color);
+            color: #1e40af;
+        }
+
+        .face-tails {
+            background-color: var(--tails-color);
+            color: white;
+            transform: rotateY(180deg);
+        }
+
+        @media (max-width: 480px) {
+            .coin-grid { gap: 4px; }
+            .coin-face { font-size: 0.5rem; }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex flex-col items-center justify-center p-4">
+
+    <div class="bg-white p-8 rounded-2xl shadow-xl w-full max-w-2xl text-center">
+        <h1 class="text-2xl font-bold text-gray-800 mb-2">Coin Flip Array</h1>
+        <p class="text-gray-500 mb-6 text-sm">Every "Heads" coin will flip and then settle.</p>
+
+        <div id="coinGrid" class="coin-grid mb-8"></div>
+
+        <div class="flex flex-col items-center gap-6">
+            <div class="flex gap-4">
+                <button id="flipBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-full transition-all active:scale-95 shadow-lg">
+                    Flip Heads
+                </button>
+                <button id="resetBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold py-3 px-8 rounded-full transition-all active:scale-95">
+                    Reset All
+                </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-8 w-full max-w-xs">
+                <div class="bg-blue-50 p-4 rounded-xl border border-blue-100">
+                    <div class="text-blue-600 text-xs font-bold uppercase tracking-wider mb-1">Heads</div>
+                    <div id="headsCount" class="text-3xl font-black text-blue-900">100</div>
+                </div>
+                <div class="bg-red-50 p-4 rounded-xl border border-red-100">
+                    <div class="text-red-600 text-xs font-bold uppercase tracking-wider mb-1">Tails</div>
+                    <div id="tailsCount" class="text-3xl font-black text-red-900">0</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const grid = document.getElementById('coinGrid');
+        const flipBtn = document.getElementById('flipBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const headsDisplay = document.getElementById('headsCount');
+        const tailsDisplay = document.getElementById('tailsCount');
+
+        let coins = []; 
+
+        function initGrid() {
+            grid.innerHTML = '';
+            coins = new Array(100).fill(true);
+            
+            for (let i = 0; i < 100; i++) {
+                const container = document.createElement('div');
+                container.className = 'coin-container';
+                
+                const coinEl = document.createElement('div');
+                coinEl.className = 'coin';
+                coinEl.id = `coin-${i}`;
+                
+                const headsFace = document.createElement('div');
+                headsFace.className = 'coin-face face-heads';
+                headsFace.textContent = 'H';
+                
+                const tailsFace = document.createElement('div');
+                tailsFace.className = 'coin-face face-tails';
+                tailsFace.textContent = 'T';
+                
+                coinEl.appendChild(headsFace);
+                coinEl.appendChild(tailsFace);
+                container.appendChild(coinEl);
+                grid.appendChild(container);
+            }
+            updateStats();
+            setFlipButtonState(true);
+        }
+
+        function setFlipButtonState(enabled) {
+            flipBtn.disabled = !enabled;
+            if (enabled) {
+                flipBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            } else {
+                flipBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        function updateStats() {
+            const heads = coins.filter(c => c === true).length;
+            const tails = 100 - heads;
+            headsDisplay.textContent = heads;
+            tailsDisplay.textContent = tails;
+            if (heads === 0) setFlipButtonState(false);
+        }
+
+        function flipHeads() {
+            let headsIndices = [];
+            coins.forEach((isHeads, i) => { if (isHeads) headsIndices.push(i); });
+
+            if (headsIndices.length === 0) return;
+
+            // Disable button during animation
+            setFlipButtonState(false);
+
+            headsIndices.forEach(index => {
+                const el = document.getElementById(`coin-${index}`);
+                const landsOnTails = Math.random() < 0.5;
+
+                // Remove existing animation classes to reset
+                el.classList.remove('anim-flip-heads', 'anim-flip-tails');
+                // Trigger reflow to restart animation
+                void el.offsetWidth; 
+
+                if (landsOnTails) {
+                    coins[index] = false;
+                    el.classList.add('anim-flip-tails');
+                    // Ensure it stays tails after animation
+                    el.addEventListener('animationend', () => {
+                        el.classList.add('is-tails');
+                        el.classList.remove('anim-flip-tails');
+                    }, { once: true });
+                } else {
+                    el.classList.add('anim-flip-heads');
+                    el.addEventListener('animationend', () => {
+                        el.classList.remove('anim-flip-heads');
+                    }, { once: true });
+                }
+            });
+
+            // Update stats after animation completes
+            setTimeout(() => {
+                updateStats();
+                if (coins.some(c => c === true)) {
+                    setFlipButtonState(true);
+                }
+            }, 650);
+        }
+
+        flipBtn.addEventListener('click', flipHeads);
+        resetBtn.addEventListener('click', initGrid);
+
+        window.onload = initGrid;
+    </script>
+</body>
+</html>
